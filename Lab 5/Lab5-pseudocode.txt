@@ -1,0 +1,89 @@
+Lab 5 Part 3 — Interrupts (pseudo-code)
+========================================
+
+Hardware (for reference)
+  Chase LEDs 0-5 on PC0-PC5, active low
+  Switch 0 on PD2 (INT0), switch 1 on PD3 (INT1), high when open, falling edge
+  LED 6 on PB0, LED 7 on PB1, active low
+
+Globals (shared with ISRs)
+  chase_led_lit    — which chase LED is on in the ON part of a step (0-5), or none (FF)
+  narrow_mode      — after a good hit on switch 0, only scroll PC3-PC5
+  led6_ok          — switch 0 succeeded, so switch 1 is allowed
+  switch0_done, switch1_done — ignore extra presses until reset
+  led7_pending     — main should run the “LED7 hold and reset” routine
+
+
+MAIN
+----
+  set up ports: PC0-5 outputs, PB0-1 outputs, PD2-3 inputs
+  pull-ups on PD2, PD3
+  configure INT0 and INT1 for falling edge, enable them, turn global interrupts on
+
+  pos = 0   // which chase LED index we are on
+
+  loop forever
+      if led7_pending
+          do_led7_hold(&pos)
+
+      show_chase(pos)
+      wait(CHASE_ON_MS)        // on time
+
+      show_chase(none)          // all chase off
+      wait(CHASE_OFF_MS)        // off time
+
+      next_led(&pos)            // advance pos (full 0-5 or narrow 3-5 only)
+  end loop
+
+
+INT0 (switch on PD2)
+--------------------
+  if we already used switch 0 this cycle → exit
+  if chase_led_lit is not 2 (LED2 not on) → exit
+
+  turn LED 6 on
+  mark switch0_done, led6_ok, narrow_mode
+
+
+INT1 (switch on PD3)
+----------------------
+  if LED 6 never turned on, or we already used switch 1 → exit
+  if chase_led_lit is not 5 (LED5 not on) → exit
+
+  turn LED 7 on
+  mark switch1_done, set led7_pending
+
+
+show_chase(led)
+---------------
+  turn all chase LEDs off on PORTC
+  if led is not “none”, turn that one LED on
+  set chase_led_lit = led
+
+
+next_led(pos)
+-------------
+  if narrow_mode
+      move pos through 3, 4, 5, wrap 5→3
+  else
+      move pos through 0..5, wrap 5→0
+
+
+do_led7_hold(pos)
+-----------------
+  clear led7_pending (briefly disable interrupts around that if needed)
+
+  chase LEDs off; wait LED7_HOLD_MS with LED6 and LED7 still on
+  turn LED6 and LED7 off
+
+  clear narrow_mode, led6_ok, switch0_done, switch1_done
+  pos = 0
+  show_chase(none)
+
+
+wait(milliseconds)
+------------------
+  // timer0 delay, ~1 ms per tick depending on CPU clock
+  repeat milliseconds times
+      run timer0 for one 1-ms slice
+  end repeat

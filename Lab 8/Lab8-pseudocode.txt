@@ -1,0 +1,79 @@
+Lab 8 Part 3 — Stepper motor (pseudo-code)
+==========================================
+
+Hardware (for reference)
+  Stepper driver enables: PD6, PD7 held high
+  MEMS full-step wave on four lines (bits 7..4 → 1a, 1b, 2a, 2b):
+    1a → PD0, 1b → PD1, 2a → PD4, 2b → PD5
+  Switch on PD2 (high when open / not pressed; active when read low)
+  LEDs on PB0, PB1 (active low: lit when pin cleared)
+
+Global
+  phase_step — state 1..4 for the four full-step patterns (CW/CCW advance it differently)
+
+
+MAIN
+----
+  set PB0, PB1 as outputs; PD0,1,4,5,6,7 as outputs; PD2 input
+  LEDs off (both lines high); PORTD: pull-up on PD2, PD6 and PD7 high
+
+  loop forever
+      wait until switch is pressed (PD2 reads low)
+
+      debounce: wait 20 ms
+
+      move_cw(steps for 180°, total time 2000 ms)
+      wait 500 ms
+
+      move_ccw(steps for 90°, total time 1000 ms)
+      wait 500 ms
+
+      move_cw(steps for 270°, total time 2000 ms)
+
+      wait until switch is released (PD2 reads high)
+      wait until switch is pressed again (PD2 reads low)   // avoids retrigger while held
+  end loop
+
+
+move_cw(steps, total_ms)
+------------------------
+  if steps == 0 → turn LEDs off and exit
+
+  per = total_ms / steps; if per < 1 → per = 1
+  elapsed = 0
+
+  repeat steps times
+      forward LED on (PB0 off, PB1 on)
+      step_CW()                    // advance one full step CW; updates phase_step
+      wait(per ms)
+      elapsed += per
+  end repeat
+
+  if elapsed < total_ms
+      wait(total_ms - elapsed)     // soak up remainder from integer division
+  turn both LEDs off
+
+
+move_ccw(steps, total_ms)
+-------------------------
+  same as move_cw, but backward LED (PB0 on, PB1 off) and step_CCW()
+
+
+step_CW / step_CCW
+------------------
+  // Four states; each call outputs one MEMS pattern on PD0,1,4,5 (enables stay high)
+  // and sets phase_step for the next call (order differs CW vs CCW)
+
+
+portd_set_pattern(mems_nibble_in_high_bits)
+--------------------------------------------
+  from the 4 high bits of mems_pat, set PD0, PD1, PD4, PD5
+  keep PD6, PD7, PD2 as required (enables + switch pull-up)
+
+
+wait(milliseconds)
+------------------
+  // Timer0 busy-wait; ~1 ms per outer iteration for FREQ_CLK (e.g. 1 MHz)
+  repeat milliseconds times
+      configure timer0, run until one slice completes, stop timer
+  end repeat

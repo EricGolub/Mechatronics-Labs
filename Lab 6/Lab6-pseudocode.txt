@@ -1,0 +1,38 @@
+Lab 6 Part 3 — A/D and five “speed” LEDs (pseudo-code)
+=======================================================
+
+Hardware (for reference)
+  LEDs on PC0-PC4, active low (one on at a time)
+  Potentiometer wiper → PC5 (ADC channel 5), ~0 to 5 V
+  AVCC tied to 5 V for the ADC
+
+Global
+  sensorvalue — last reading from the ADC (high byte, left-adjusted)
+
+
+MAIN
+----
+  set PC0-PC4 as outputs, PC5 as input
+  start with all five LEDs off
+
+  power on ADC
+  set reference to AVcc, left-justify result, select channel ADC5 (PC5)
+  optional: disable digital input on PC5 for cleaner analog
+
+  loop forever
+      start one ADC conversion
+      wait until conversion finished
+      read sensorvalue from ADCH
+
+      // split 0..255 into five bands ≈ 1 V each over the pot range
+      if sensorvalue in lowest band
+          light only PC0   (fast backward)
+      else if second band
+          light only PC1   (slow backward)
+      else if middle band
+          light only PC2   (stopped)
+      else if fourth band
+          light only PC3   (slow forward)
+      else
+          light only PC4   (fast forward)
+  end loop

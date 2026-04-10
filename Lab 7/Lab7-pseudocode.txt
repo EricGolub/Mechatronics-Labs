@@ -1,0 +1,47 @@
+Lab 7 Part 3 — Motor PWM + Lab 6 LEDs (pseudo-code)
+=====================================================
+
+Hardware
+  Pot on PC5 (ADC), LEDs PC0-4 active low (same idea as Lab 6)
+  SN754410 M1: Enable = PD6 (PWM), Forward = PD0, Reverse = PD1
+  Motor supply separate 9 V; AVCC = 5 V for ADC
+
+Global
+  slow_duty_min_percent — tune higher if motor needs more duty to move in “slow” bands
+
+Main
+----
+  set PC0-4 outputs, PC5 input; PD0, PD1, PD6 outputs
+  LEDs off, direction pins low, PRR/ADC on, channel ADC5, AVcc ref, right-adjusted result
+  start Timer0 fast PWM on OC0A (PD6), prescaler 64, duty 0 at start
+
+  loop forever
+      start ADC conversion, wait until done
+      adc = 10-bit result (0..1023)
+
+      // V-shaped duty: 50% at 0 V, 0% near 2.5 V, 50% at 5 V
+      if adc in first half (0..511)
+          duty_pct = linear from 50 down to 0
+      else
+          duty_pct = linear from 0 up to 50
+
+      // H-bridge direction (only when duty > 0)
+      if duty_pct == 0
+          forward and reverse pins both low
+      else if in first half of pot
+          reverse: PD1 high, PD0 low
+      else
+          forward: PD0 high, PD1 low
+
+      OCR0A = scale duty_pct to PWM (max 50% of full scale)
+
+      // LEDs vs duty bands (Lab 7 text)
+      if duty_pct below slow_duty_min_percent
+          center LED (stopped)
+      else if backward half of pot
+          if duty in fast band → backward fast LED
+          else → backward slow LED
+      else
+          if duty in fast band → forward fast LED
+          else → forward slow LED
+  end loop
